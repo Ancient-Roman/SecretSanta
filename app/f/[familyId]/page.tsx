@@ -20,6 +20,18 @@ export default function FamilyPage() {
   const [exclusionToDelete, setExclusionToDelete] = useState<Exclusion | null>(null);
 
   const [itemPrices, setItemPrices] = useState<Record<number, { price: number; currency?: string }>>({});
+  const [unreadMessages, setUnreadMessages] = useState({ santa: 0, recipient: 0 });
+  const [recipientThread, setRecipientThread] = useState<{
+    messages: Array<{ id: number; senderRole: 'giver' | 'receiver'; body: string; createdAt: string; readAt: string | null }>;
+    recipientName?: string;
+  } | null>(null);
+  const [santaThread, setSantaThread] = useState<{
+    messages: Array<{ id: number; senderRole: 'giver' | 'receiver'; body: string; createdAt: string; readAt: string | null }>;
+  } | null>(null);
+  const [recipientDraft, setRecipientDraft] = useState('');
+  const [santaDraft, setSantaDraft] = useState('');
+  const [sendingRecipient, setSendingRecipient] = useState(false);
+  const [sendingSanta, setSendingSanta] = useState(false);
 
   const canEditWishlistStatues = ['open', 'locked'];
 
@@ -67,6 +79,35 @@ export default function FamilyPage() {
     };
   }, [family, familyId]);
 
+  useEffect(() => {
+    if (!family || family.status === 'open') return;
+
+    let cancelled = false;
+
+    async function fetchThreads() {
+      const [unreadResponse, recipientResponse, santaResponse] = await Promise.all([
+        fetch(`/api/families/${familyId}/messages/unread`).catch(() => null),
+        fetch(`/api/families/${familyId}/messages/recipient`).catch(() => null),
+        fetch(`/api/families/${familyId}/messages/santa`).catch(() => null),
+      ]);
+
+      if (cancelled) return;
+
+      if (unreadResponse?.ok) {
+        const data = await unreadResponse.json();
+        setUnreadMessages({ santa: data.santa || 0, recipient: data.recipient || 0 });
+      }
+
+      setRecipientThread(recipientResponse?.ok ? await recipientResponse.json() : null);
+      setSantaThread(santaResponse?.ok ? await santaResponse.json() : null);
+    }
+
+    fetchThreads();
+    return () => {
+      cancelled = true;
+    };
+  }, [family, familyId]);
+
   async function fetchFamily() {
     try {
       const response = await fetch(`/api/families/${familyId}`);
@@ -95,6 +136,46 @@ export default function FamilyPage() {
       }).format(price.price);
     } catch {
       return `$${price.price.toFixed(2)}`;
+    }
+  }
+
+  async function sendRecipientMessage() {
+    if (!recipientDraft.trim() || sendingRecipient) return;
+
+    setSendingRecipient(true);
+    try {
+      const response = await fetch(`/api/families/${familyId}/messages/recipient`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: recipientDraft }),
+      });
+      if (response.ok) {
+        setRecipientDraft('');
+        const threadResponse = await fetch(`/api/families/${familyId}/messages/recipient`);
+        if (threadResponse.ok) setRecipientThread(await threadResponse.json());
+      }
+    } finally {
+      setSendingRecipient(false);
+    }
+  }
+
+  async function sendSantaMessage() {
+    if (!santaDraft.trim() || sendingSanta) return;
+
+    setSendingSanta(true);
+    try {
+      const response = await fetch(`/api/families/${familyId}/messages/santa`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: santaDraft }),
+      });
+      if (response.ok) {
+        setSantaDraft('');
+        const threadResponse = await fetch(`/api/families/${familyId}/messages/santa`);
+        if (threadResponse.ok) setSantaThread(await threadResponse.json());
+      }
+    } finally {
+      setSendingSanta(false);
     }
   }
 
@@ -194,6 +275,86 @@ export default function FamilyPage() {
                   ))}
                 </ul>
               )}
+
+              {recipientThread && (
+                <div className="mt-4 border-t border-red-300 pt-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <h4 className="text-sm font-bold uppercase tracking-wide text-red-100">Ask anonymously</h4>
+                    {unreadMessages.recipient > 0 && (
+                      <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-santa-red">
+                        {unreadMessages.recipient} unread
+                      </span>
+                    )}
+                  </div>
+                  {recipientThread.messages.length > 0 && (
+                    <div className="max-h-48 space-y-2 overflow-y-auto">
+                      {recipientThread.messages.map((message) => (
+                        <div key={message.id} className={`rounded p-2 text-sm ${message.senderRole === 'giver' ? 'ml-6 bg-white/15' : 'mr-6 bg-black/10'}`}>
+                          <div className="text-xs font-bold text-red-100">{message.senderRole === 'giver' ? 'You' : 'Recipient'}</div>
+                          <div>{message.body}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {(family.status === 'locked' || family.status === 'day_of') && (
+                    <div className="flex gap-2">
+                      <input value={recipientDraft} onChange={(event) => setRecipientDraft(event.target.value)} maxLength={1000} placeholder="Ask your recipient a question..." className="min-w-0 flex-1 rounded px-3 py-2 text-gray-900" disabled={sendingRecipient} />
+                      <button type="button" onClick={sendRecipientMessage} disabled={sendingRecipient || !recipientDraft.trim()} className="rounded bg-white px-3 py-2 text-sm font-bold text-santa-red disabled:opacity-50">
+                        {sendingRecipient ? 'Sending...' : 'Send'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {santaThread && (santaThread.messages?.length ?? 0) > 0 && family.status !== 'open' && (
+        <div className="rounded-lg border border-gray-200 p-5 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-lg font-bold">Messages from your Secret Santa</h3>
+            {unreadMessages.santa > 0 && (
+              <span className="rounded-full bg-santa-red px-2 py-0.5 text-xs font-bold text-white">
+                {unreadMessages.santa} unread
+              </span>
+            )}
+          </div>
+
+          {santaThread.messages.length > 0 ? (
+            <div className="max-h-64 space-y-2 overflow-y-auto">
+              {santaThread.messages.map((message) => (
+                <div key={message.id} className={`rounded p-3 text-sm ${message.senderRole === 'receiver' ? 'ml-8 bg-gray-100' : 'mr-8 bg-red-50'}`}>
+                  <div className="text-xs font-bold text-gray-600">
+                    {message.senderRole === 'receiver' ? 'You' : 'Secret Santa'}
+                  </div>
+                  <div>{message.body}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-gray-600 italic">No anonymous messages yet.</p>
+          )}
+
+          {(family.status === 'locked' || family.status === 'day_of') && (
+            <div className="flex gap-2">
+              <input
+                value={santaDraft}
+                onChange={(event) => setSantaDraft(event.target.value)}
+                maxLength={1000}
+                placeholder="Reply anonymously..."
+                className="min-w-0 flex-1 rounded border border-gray-300 px-3 py-2"
+                disabled={sendingSanta}
+              />
+              <button
+                type="button"
+                onClick={sendSantaMessage}
+                disabled={sendingSanta || !santaDraft.trim()}
+                className="rounded bg-santa-red px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
+              >
+                {sendingSanta ? 'Sending...' : 'Send'}
+              </button>
             </div>
           )}
         </div>
