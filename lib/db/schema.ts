@@ -228,3 +228,19 @@ export const loginTokensRelations = relations(
     }),
   })
 );
+
+// Messages table for anonymous messaging between giver and receiver
+export const messages = pgTable(
+  'messages',
+  {
+    id: serial('id').primaryKey(),
+    assignmentId: integer('assignment_id')
+      .notNull()
+      .references(() => assignments.id, { onDelete: 'cascade' }),
+    senderRole: text('sender_role', { enum: ['giver', 'receiver'] }).notNull(),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    readAt: timestamp('read_at'),
+  },
+  (t) => ({ byThread: index('messages_assignment_idx').on(t.assignmentId, t.createdAt) })
+);
