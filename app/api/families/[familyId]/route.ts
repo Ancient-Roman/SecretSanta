@@ -72,7 +72,8 @@ export async function GET(
     });
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      return NextResponse.json({ error: error.message }, { status: 401 });
+      const status = error.message === 'Not authenticated' ? 401 : 403;
+      return NextResponse.json({ error: error.message }, { status });
     }
     console.error('Get family error:', error);
     return NextResponse.json(
@@ -141,7 +142,8 @@ export async function PUT(
     return NextResponse.json({ family: result[0] });
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      return NextResponse.json({ error: error.message }, { status: 401 });
+      const status = error.message === 'Not authenticated' ? 401 : 403;
+      return NextResponse.json({ error: error.message }, { status });
     }
     console.error('Update family error:', error);
     return NextResponse.json(

@@ -11,7 +11,7 @@ const APP_URL = process.env.APP_URL || 'http://localhost:3000';
 const joinSchema = z.object({
   code: z.string().length(6),
   displayName: z.string().min(1).max(255),
-  email: z.string().email(),
+  email: z.string().trim().toLowerCase().email(),
 });
 
 export async function POST(request: NextRequest) {

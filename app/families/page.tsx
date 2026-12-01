@@ -23,7 +23,10 @@ export default function FamiliesPage() {
 
   async function fetchMemberships() {
     try {
-      const response = await fetch('/api/members/families');
+      const response = await fetch('/api/members/families', {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
 
       // If the user is not authenticated, redirect to the home page
       if (response.status === 401) {

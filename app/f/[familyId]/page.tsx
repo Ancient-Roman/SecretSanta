@@ -36,6 +36,10 @@ export default function FamilyPage() {
   const canEditWishlistStatues = ['open', 'locked'];
 
   useEffect(() => {
+    setFamily(null);
+    setMyExclusions(null);
+    setError('');
+    setLoading(true);
     fetchFamily();
   }, [familyId]);
 
@@ -110,7 +114,14 @@ export default function FamilyPage() {
 
   async function fetchFamily() {
     try {
-      const response = await fetch(`/api/families/${familyId}`);
+      const response = await fetch(`/api/families/${familyId}`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (response.status === 401) {
+        window.location.replace('/');
+        return;
+      }
       if (!response.ok) throw new Error('Failed to fetch family');
       const data: FamilyMemberData = await response.json();
       setFamily(data);
